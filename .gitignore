@@ -1,0 +1,4 @@
+# Cle de signature : ne JAMAIS la publier (sinon n'importe qui pourrait signer une fausse mise a jour).
+*.keystore
+*.jks
+out/

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma Météo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0c1533; color: #fff; font-family: Roboto, sans-serif; }
+  /* La carte remplit l'écran ; la place libre est répartie entre les blocs. */
+  #card, #map, #rest { padding: 0 12px; }
+  #card { padding-top: 14px; }
+  #rest { padding-bottom: 6px; }
+  .mapbox { position: relative; border-radius: 14px; overflow: hidden; background: #121d42; height: 62vw; max-height: 380px; }
+  .mapbox iframe { border: 0; width: 100%; height: 100%; display: block; }
+  .maphead { display: flex; align-items: center; justify-content: space-between; }
+  .maphead a { color: #8fc2ff; font-size: 13px; }
+  .screen { display: flex; flex-direction: column; min-height: calc(100vh - 20px); }
+  .screen > * { flex-shrink: 0; }
+  /* Blocs du bas, dans l'esprit de Weawow */
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 500; margin: 26px 0 12px; }
+  h2 svg { width: 20px; height: 20px; }
+  .box { background: #121d42; border-radius: 14px; padding: 14px 10px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 18px; text-align: center; }
+  .grid svg { width: 22px; height: 22px; margin: 0 auto; opacity: .8; }
+  .grid small { display: block; font-size: 11px; opacity: .65; margin: 3px 0 2px; }
+  .grid b { font-size: 26px; font-weight: 300; white-space: nowrap; }
+  .grid i { font-style: normal; font-size: 12px; opacity: .75; margin-left: 2px; }
+  .aqi { display: flex; align-items: center; gap: 16px; }
+  .aqi .ring { position: relative; width: 84px; height: 84px; flex-shrink: 0; }
+  .aqi .ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 300; }
+  .aqi .level { font-size: 18px; }
+  .aqi .sub { font-size: 12px; opacity: .65; margin-top: 3px; }
+  .pollutants { display: flex; justify-content: space-between; font-size: 12px; margin: 14px 2px 4px; }
+  .pollutants span { text-align: center; } .pollutants small { display: block; opacity: .65; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 70px; margin-top: 12px; }
+  .bars i { flex: 1; border-radius: 2px 2px 0 0; min-height: 3px; }
+  .hours { position: relative; height: 18px; font-size: 11px; opacity: .7; }
+  .hours b { position: absolute; top: 3px; transform: translateX(-50%); font-weight: 400; }
+  .sky { display: flex; justify-content: space-between; align-items: flex-end; font-size: 12px; }
+  .sky .t { font-size: 20px; font-weight: 300; }
+  .sky small { display: block; opacity: .65; }
+  .moon { display: flex; align-items: center; gap: 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #22305e; }
+  .moon .name { font-size: 17px; }
+  .moon .sub { font-size: 12px; opacity: .7; margin-top: 3px; line-height: 18px; }
+  svg { display: block; }
+  .line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .banner { display: block; background: #ffb82b; color: #111; border-radius: 10px; padding: 12px; margin-bottom: 12px; text-decoration: none; font-size: 14px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  header .names { flex: 1; min-width: 0; }
+  header .desc { font-size: 23px; line-height: 1.15; }
+  header .city { font-size: 15px; margin-top: 3px; }
+  header .temp { font-size: 34px; white-space: nowrap; }
+  header .temp sup { font-size: 14px; margin-left: 4px; }
+  .details { margin-top: auto; display: flex; justify-content: space-between; font-size: 14px; font-weight: 300; }
+  .details div > div { display: flex; align-items: center; gap: 9px; height: 22px; }
+  .details .right > div { justify-content: flex-end; }
+  .details svg { width: 18px; height: 18px; }
+  .vig { display: flex; justify-content: space-around; flex-wrap: wrap; margin-top: auto; padding: 12px 0 10px; }
+  .air { text-align: center; font-size: 13px; padding-bottom: 10px; }
+  .air div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; min-height: 22px; }
+  .air b { font-weight: 500; border-radius: 4px; padding: 1px 8px; }
+  .vig span { width: 15.5%; height: 24px; border-radius: 4px; display: flex; justify-content: center; align-items: center; }
+  .vig svg { width: 20px; height: 20px; }
+  .rainhead { margin-top: auto; display: flex; justify-content: space-between; font-size: 14px; gap: 6px; text-align: center; }
+  .bar { display: flex; height: 13px; border-radius: 5px; overflow: hidden; margin-top: 5px; background: #121d42; }
+  .bar i { border-right: 1px solid #0c1533; }
+  .ticks { position: relative; height: 22px; font-size: 13px; }
+  .ticks b { position: absolute; top: 3px; transform: translateX(-50%); font-weight: 400; }
+  .ico svg, header svg { overflow: visible; }
+  .strip { display: flex; overflow-x: auto; margin-top: auto; padding-top: 14px; scrollbar-width: none; }
+  .col { flex: 0 0 calc(100% / 5.5); text-align: center; font-size: 13px; border-right: 1px solid #cfd3e0; padding-bottom: 6px; white-space: nowrap; }
+  .col div { height: 22px; line-height: 22px; }
+  .col .ico { height: 42px; display: flex; justify-content: center; align-items: center; margin: 4px 0; }
+  .col .ico svg { width: 34px; height: 34px; }
+  .col .big { font-weight: 700; }
+  .col .arrow { height: 30px; display: flex; justify-content: center; align-items: center; }
+  /* Icônes météo animées. Les transformations CSS portent sur des groupes <g>
+     pour ne pas écraser les attributs transform des formes. */
+  .a-spin { animation: spin 14s linear infinite; }
+  .a-drift { animation: drift 4s ease-in-out infinite alternate; }
+  .a-drift2 { animation: drift 5s ease-in-out -2s infinite alternate-reverse; }
+  .a-rock { animation: rock 4s ease-in-out infinite alternate; }
+  .a-drop { animation: drop 1.1s linear infinite; }
+  .a-flake { animation: flake 2.4s linear infinite; }
+  .a-bolt { animation: bolt 2.8s linear infinite; }
+  .a-fog { animation: fog 3s ease-in-out infinite alternate; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes drift { from { transform: translateX(-1.5px); } to { transform: translateX(1.5px); } }
+  @keyframes rock { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+  @keyframes drop { 0% { transform: translate(1px, -3px); opacity: 0; } 25%, 70% { opacity: 1; } 100% { transform: translate(-2px, 7px); opacity: 0; } }
+  @keyframes flake { 0% { transform: translate(0, -4px); opacity: 0; } 25% { opacity: 1; } 50% { transform: translate(2px, 1px); } 75% { opacity: 1; } 100% { transform: translate(0, 7px); opacity: 0; } }
+  @keyframes bolt { 0%, 45%, 55%, 65%, 100% { opacity: 1; } 50%, 60% { opacity: .15; } }
+  @keyframes fog { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+  @media (prefers-reduced-motion: reduce) { svg g { animation: none !important; } }
+  /* Style « ciel qui change » : fond selon le temps et l'heure, blocs translucides. */
+  body { background-attachment: fixed; min-height: 100vh; }
+  .strip, .details, .vig, .air { background: rgba(255,255,255,.10); border-radius: 18px; padding: 10px 8px; margin-top: 12px; }
+  .col { border-right-color: rgba(255,255,255,.14); }
+  .box { background: rgba(255,255,255,.10); }
+  .bar { background: rgba(255,255,255,.12); }
+  .bar i { border-right-color: rgba(0,0,0,.25); }
+  header .temp { font-size: 54px; font-weight: 200; }
+  header .desc { font-size: 26px; }
+  footer { margin-top: auto; text-align: center; font-size: 12px; line-height: 20px; opacity: .65; padding: 8px 0 2px; }
+  footer a { color: #8fc2ff; }
+</style>
+</head>
+<body>
+<div id="card"><footer>Chargement…</footer></div>
+<div id="map"></div>
+<div id="rest"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num = (v, unit) => (v === null || v === undefined) ? '–' : esc(v) + unit;
+
+/* Petites icônes au trait */
+const CLOUD = 'M6.5 16C4.3 16 3 14.6 3 12.8s1.500-3.200 3.300-3.200C6.700 7 8.800 5.300 11.300 5.300c2.400 0 4.300 1.500 5 3.600 2.600-.2 4.700 1.300 4.700 3.700 0 2-1.600 3.400-3.600 3.400Z';
+const FLAKE = 'M12 3v18M4.200 7.500l15.600 9M4.200 16.500l15.600-9M9.500 4.500 12 6.500l2.500-2M9.500 19.500l2.500-2 2.500 2';
+const LINE = {
+  cloudsun: '<path d="M8 19h9a3.500 3.500 0 0 0 .3-7A5 5 0 0 0 8 13a3 3 0 0 0 0 6Z"/><path d="M7 10a4 4 0 0 1 7-3M9 2v2M3 4l1.500 1.500M2 10h2"/>',
+  rainchance: `<path d="${CLOUD}"/><path d="M12 12.500c-1.500 2-2.500 3.300-2.500 4.700a2.500 2.500 0 0 0 5 0c0-1.400-1-2.700-2.500-4.700Z" fill="#0c1533"/>`,
+  flake: `<path d="${FLAKE}"/>`,
+  snowcloud: `<path d="${CLOUD}"/><path d="M12 16v6M9.500 17.500l5 3M9.500 20.500l5-3"/>`,
+  sunrise: '<path d="M3 15h18M7 15a5 5 0 0 1 10 0M12 4v3M5 8l2 2M19 8l-2 2M9 21l3-3 3 3"/>',
+  sunset: '<path d="M3 15h18M7 15a5 5 0 0 1 10 0M12 4v3M5 8l2 2M19 8l-2 2M9 18l3 3 3-3"/>',
+  wind: '<path d="M3 8h10a2.500 2.500 0 1 0-2.500-2.500M3 12h15a2.800 2.800 0 1 1-2.800 2.800M3 16h8a2.300 2.300 0 1 1-2.300 2.300"/>',
+  humidity: '<path d="M12 3c-3.500 4.600-6 8-6 11.500a6 6 0 0 0 12 0C18 11 15.500 7.600 12 3ZM9.500 17l5-5M9.700 12.500h.1M14.300 16.500h.1"/>',
+  gauge: '<circle cx="12" cy="12" r="9"/><path d="m12 13 4-5M6.500 13h1M12 6.500v1M16.500 13h1"/><circle cx="12" cy="13" r="1.500"/>',
+  uv: '<path d="M2 9h20M3 9v3a3.500 3.500 0 0 0 7 0l1-3M21 9v3a3.500 3.500 0 0 1-7 0l-1-3"/>',
+  rain: `<path d="${CLOUD}"/><path d="m8 18-1 3M12 18l-1 4M16 18l-1 3"/>`,
+  storm: `<path d="${CLOUD}"/><path d="m12.500 13-2.500 5h3l-1.500 4"/>`,
+  flood: '<path d="m4 11 8-7 8 7M7 10v6h10v-6M3 19c1.500 0 1.500 1.300 3 1.300S7.500 19 9 19s1.500 1.300 3 1.300S13.500 19 15 19s1.500 1.300 3 1.300S19.500 19 21 19"/>',
+  heat: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  avalanche: '<path d="m3 20 7-14 4 8 2-3 5 9ZM15 5h.1M18 8h.1M19 4h.1"/>',
+  wave: '<path d="M3 10c3-5 6-5 9 0s6 5 9 0M3 17c3-4 6-4 9 0s6 4 9 0"/>'
+};
+const line = n => `<svg class="line" viewBox="0 0 24 24">${LINE[n]}</svg>`;
+
+/* Grandes icônes en couleur, choisies d'après la description Météo-France */
+// Un délai négatif démarre chaque forme à un moment différent de son cycle.
+const anim = (cls, body, delay = 0, origin = '') => `<g class="${cls}" style="animation-delay:${delay}s${origin ? ';transform-origin:' + origin : ''}">${body}</g>`;
+const bigCloud = (dx = 0, dy = 0, s = 1, cls = 'a-drift') => anim(cls, `<path transform="translate(${dx} ${dy}) scale(${s})" d="M13 34C7 34 4 30 4 26s3.500-7.500 8-7.500C13 12 18 8 24 8s10.500 3.500 12 9c6-1 10 3 10 8.500S42 34 37 34Z" fill="#58a0ec" stroke="#fff" stroke-width="2"/>`);
+const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffa51f"/>` + anim('a-spin', [0,45,90,135,180,225,270,315].map(a => `<path d="M${x} ${y - r - 3}v-4" transform="rotate(${a} ${x} ${y})" stroke="#ffa51f" stroke-width="3" stroke-linecap="round"/>`).join(''), 0, `${x}px ${y}px`);
+const moon = (x, y, s) => anim('a-rock', `<path transform="translate(${x} ${y}) scale(${s})" d="M4-12a13 13 0 1 0 9 19A11 11 0 0 1 4-12Z" fill="#f4d675"/>`, 0, `${x}px ${y}px`);
+const drops = n => [[19],[18,28],[14,23,32]][n - 1].map((x, i) => anim('a-drop', `<path d="m${x + 3} 38-2 7" stroke="#9cc7f5" stroke-width="3.500" stroke-linecap="round"/>`, -i * .37)).join('');
+const flake = (x, delay) => anim('a-flake', `<circle cx="${x}" cy="42" r="2.500" fill="#fff"/>`, delay);
+const flakes = [15, 25, 35].map((x, i) => flake(x, -i * .8)).join('');
+const FOG = [[13,12,22],[8,18,18],[30,18,12],[6,24,38],[10,30,14],[28,30,12],[17,36,16]].map(([x,y,w], i) => anim('a-fog', `<rect x="${x}" y="${y}" width="${w}" height="4" rx="2" fill="${i % 2 ? '#58a0ec' : '#9cc7f5'}"/>`, -i * .9)).join('');
+
+function weatherSvg(w) {
+  const d = (w?.desc || '').toLowerCase();
+  const night = /n$/.test(w?.icon || '');
+  const star = (x, y, r) => night ? moon(x, y, r / 12) : sun(x, y, r);
+  let body;
+  if (/orage/.test(d)) body = bigCloud() + anim('a-bolt', '<path d="m27 28-8 11h7l-4 9 12-13h-7l5-7Z" fill="#ffd21f"/>');
+  else if (/neige|grésil|grêle/.test(d)) body = bigCloud() + flakes;
+  else if (/verglaç/.test(d)) body = bigCloud() + drops(1) + flake(35, -1.2);
+  else if (/pluie|averse|bruine/.test(d)) body = bigCloud() + drops(/forte/.test(d) ? 3 : /faible|bruine/.test(d) ? 2 : 3);
+  else if (/brouillard|brume/.test(d)) body = FOG;
+  else if (/couvert|très nuageux/.test(d)) body = bigCloud(12, 0, .62, 'a-drift2') + bigCloud(0, 8, .95);
+  else if (/[eé]claircie|nuageux|voil|variable/.test(d)) body = star(18, 18, 9) + bigCloud(10, 12, .8);
+  else body = star(25, 25, 11);
+  return `<svg viewBox="0 0 50 50">${body}</svg>`;
+}
+
+const VIG = [['1','wind','Vent'],['2','rain','Pluie-inondation'],['3','storm','Orages'],['4','flood','Crues'],['5','snowcloud','Neige-verglas'],['7','flake','Grand froid'],['6','heat','Canicule'],['8','avalanche','Avalanches'],['9','wave','Vagues-submersion']];
+const VIG_COLORS = {2: ['#fff600', '#111'], 3: ['#ffb82b', '#111'], 4: ['#cc0000', '#fff']};
+const AIR = [['Bonne', '#50d2c8'], ['Correcte', '#50ccaa'], ['Moyenne', '#f0e641'], ['Mauvaise', '#ff8a3d'], ['Très mauvaise', '#c8102e'], ['Extrêmement mauvaise', '#7d2181']];
+const POLLEN = {1: ['faible', '#a8e6a1'], 2: ['moyen', '#fff600'], 3: ['élevé', '#ff8a3d']};
+const pill = (text, color, light) => `<b style="background:${color};color:${light ? '#fff' : '#111'}">${esc(text)}</b>`;
+
+function airHtml(air) {
+  if (!air) return '<div class="air">Air et pollens indisponibles</div>';
+  const quality = AIR[air.level];
+  const list = air.pollens || [];
+  const present = list.filter(p => p.level > 0).sort((a, b) => b.level - a.level);
+  const pollens = !list.length ? 'indisponibles ici'
+    : !present.length ? 'aucun détecté'
+    : present.map(p => pill(`${p.name} ${POLLEN[p.level][0]}`, POLLEN[p.level][1])).join('');
+  return `<div class="air"><div>Qualité de l'air : ${quality ? pill(`${quality[0]} (${air.aqi})`, quality[1], air.level >= 4) : 'indisponible'}</div><div>Pollens : ${pollens}</div></div>`;
+}
+
+/* ---- Blocs du bas : météo actuelle, qualité de l'air, soleil et lune ---- */
+const EXTRA = {
+  thermo: '<path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0Z"/><path d="M12 10v7"/>',
+  feel: '<path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0Z"/><path d="M17 5h3M17 9h3"/>',
+  dew: '<path d="M12 3c-3 4-5 7-5 10a5 5 0 0 0 10 0c0-3-2-6-5-10Z"/><path d="M4 21h16"/>',
+  air: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
+  now: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/>'
+};
+const xline = n => `<svg class="line" viewBox="0 0 24 24">${EXTRA[n] || LINE[n]}</svg>`;
+const airLevel = v => [20, 40, 60, 80, 100].findIndex(u => v <= u) < 0 ? 5 : [20, 40, 60, 80, 100].findIndex(u => v <= u);
+
+// Point de rosée (formule de Magnus), à partir de la température et de l'humidité.
+function dewPoint(t, rh) {
+  if (t == null || !rh) return null;
+  const g = Math.log(rh / 100) + 17.62 * t / (243.12 + t);
+  return Math.round(243.12 * g / (17.62 - g) * 10) / 10;
+}
+
+const cell = (icon, label, value, unit) => `<div>${xline(icon)}<small>${label}</small><b>${value ?? '–'}</b>${value == null ? '' : `<i>${unit}</i>`}</div>`;
+
+function currentBox(cur, today) {
+  const kmh = v => v == null ? null : Math.round(v * 3.6);
+  const wind = cur.wind || {};
+  return `<h2>${xline('now')}Météo actuelle</h2><div class="box grid">
+    ${cell('thermo', 'Température', esc(cur.T?.value), '°C')}
+    ${cell('feel', 'Ressenti', esc(cur.T?.windchill), '°C')}
+    ${cell('dew', 'Point de rosée', dewPoint(cur.T?.value, cur.humidity), '°C')}
+    ${cell('humidity', 'Humidité', esc(cur.humidity), '%')}
+    ${cell('gauge', 'Pression', esc(cur.sea_level), 'hPa')}
+    ${cell('wind', 'Vent ' + esc(wind.icon === 'Variable' ? 'variable' : wind.icon || ''), kmh(wind.speed), 'km/h')}
+    ${cell('air', 'Rafales', wind.gust ? kmh(wind.gust) : null, 'km/h')}
+    ${cell('cloudsun', 'Nuages', esc(cur.clouds), '%')}
+    ${cell('rain', 'Pluie sur 1 h', esc(cur.rain?.['1h'] ?? cur.rain?.['3h']), 'mm')}
+    ${cell('uv', 'Indice UV', esc(today.uv), '')}
+    ${cell('flake', 'Altitude du 0 °C', cur.iso0 ? esc(cur.iso0) : null, 'm')}
+    ${cell('thermo', 'Min / max du jour', today.T ? `${Math.round(today.T.min)}/${Math.round(today.T.max)}` : null, '°C')}
+  </div>`;
+}
+
+function airBox(air, tz) {
+  if (!air || air.aqi == null) return '';
+  const [name, color] = AIR[air.level];
+  const r = 36, c = 2 * Math.PI * r, part = Math.min(air.aqi, 100) / 100;
+  const hours = air.hours || [];
+  const max = Math.max(60, ...hours.map(h => h[1]));
+  const hourOf = t => Number(new Date(t * 1000).toLocaleTimeString('fr-FR', {hour: '2-digit', timeZone: tz}).slice(0, 2));
+  const ticks = hours.map((h, i) => [i, hourOf(h[0])]).filter(([, hr]) => hr % 3 === 0);
+  const pol = [['PM2,5', air.pm25], ['PM10', air.pm10], ['NO₂', air.no2], ['O₃', air.o3]].filter(p => p[1] != null);
+  return `<h2>${xline('air')}Qualité de l'air</h2><div class="box">
+    <div class="aqi"><div class="ring"><svg viewBox="0 0 84 84" width="84" height="84">
+        <circle cx="42" cy="42" r="${r}" fill="none" stroke="#22305e" stroke-width="7"/>
+        <circle cx="42" cy="42" r="${r}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"
+          stroke-dasharray="${c * part} ${c}" transform="rotate(-90 42 42)"/></svg><b>${esc(air.aqi)}</b></div>
+      <div><div class="level" style="color:${color}">${name}</div><div class="sub">Indice européen de la qualité de l'air (0 à 100 et plus)</div></div></div>
+    ${pol.length ? `<div class="pollutants">${pol.map(([n, v]) => `<span><small>${n}</small>${esc(v)} µg/m³</span>`).join('')}</div>` : ''}
+    ${hours.length ? `<div class="bars">${hours.map(h => `<i style="height:${h[1] / max * 100}%;background:${AIR[airLevel(h[1])][1]}"></i>`).join('')}</div>
+      <div class="hours">${ticks.map(([i, hr]) => `<b style="left:${(i + .5) / hours.length * 100}%">${hr === 0 ? '0:00' : hr}</b>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+// Dessin de la Lune : phase 0 = nouvelle lune, 0,5 = pleine lune (partie éclairée vue de France).
+function moonSvg(p) {
+  const r = 30, cx = 34, cy = 34, rx = r * Math.abs(Math.cos(2 * Math.PI * p));
+  const waxing = p < .5;
+  const crescent = waxing ? p < .25 : p > .75;
+  const outer = waxing ? 1 : 0;
+  const term = waxing ? (crescent ? 0 : 1) : (crescent ? 1 : 0);
+  return `<svg viewBox="0 0 68 68" width="68" height="68"><circle cx="${cx}" cy="${cy}" r="${r}" fill="#2a3358"/>
+    <path d="M${cx} ${cy - r}A${r} ${r} 0 0 ${outer} ${cx} ${cy + r}A${rx} ${r} 0 0 ${term} ${cx} ${cy - r}Z" fill="#f4e7b0"/></svg>`;
+}
+
+function moonName(p) {
+  const names = [[.03, 'Nouvelle lune'], [.22, 'Premier croissant'], [.28, 'Premier quartier'], [.47, 'Lune gibbeuse croissante'],
+    [.53, 'Pleine lune'], [.72, 'Lune gibbeuse décroissante'], [.78, 'Dernier quartier'], [.97, 'Dernier croissant'], [1.01, 'Nouvelle lune']];
+  return names.find(([u]) => p < u)[1];
+}
+
+function skyBox(eph, today, now, tz, hm) {
+  const rise = today.sun?.rise, set = today.sun?.set;
+  if (!rise || !set) return '';
+  const len = set - rise, h = Math.floor(len / 3600), m = Math.round(len % 3600 / 60);
+  // Arc du soleil : position de 0 (lever) à 1 (coucher).
+  const pos = Math.max(0, Math.min(1, (now - rise) / len));
+  const W = 300, H = 90, ang = Math.PI * (1 - pos);
+  const sx = W / 2 + (W / 2 - 14) * Math.cos(ang), sy = H - 4 - (H - 14) * Math.sin(ang);
+  const isDay = now > rise && now < set;
+  const left = isDay ? `Coucher dans ${Math.floor((set - now) / 3600)} h ${Math.round((set - now) % 3600 / 60)} min` : now < rise ? 'Avant le lever' : 'Soleil couché';
+  let html = `<h2>${xline('sun')}Soleil et Lune</h2><div class="box">
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:110px">
+      <path d="M14 ${H - 4}A${W / 2 - 14} ${H - 14} 0 0 1 ${W - 14} ${H - 4}" fill="none" stroke="#3b4a80" stroke-width="2" stroke-dasharray="4 5"/>
+      <line x1="0" y1="${H - 4}" x2="${W}" y2="${H - 4}" stroke="#3b4a80"/>
+      ${isDay ? `<circle cx="${sx}" cy="${sy}" r="9" fill="#ffa51f"/>` : ''}
+      <text x="${W / 2}" y="${H - 34}" fill="#fff" font-size="13" text-anchor="middle">Durée du jour</text>
+      <text x="${W / 2}" y="${H - 14}" fill="#fff" font-size="17" text-anchor="middle">${h} h ${m} min</text>
+    </svg>
+    <div class="sky"><div><small>Lever</small><span class="t">${hm(rise)}</span></div><div style="text-align:center;opacity:.75">${left}</div>
+      <div style="text-align:right"><small>Coucher</small><span class="t">${hm(set)}</span></div></div>`;
+  const p = eph ? Number(eph.moon_phase) : NaN;
+  if (!isNaN(p)) {
+    const light = Math.round((1 - Math.cos(2 * Math.PI * p)) / 2 * 100);
+    const DAY = 86400, MONTH = 29.530589 * DAY;
+    const day = t => new Date(t * 1000).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short', timeZone: tz});
+    const nextNew = now + (1 - p) * MONTH, nextFull = now + ((.5 - p + 1) % 1) * MONTH;
+    const t = s => s ? hm(Date.parse(s) / 1000) : '–';
+    const order = nextNew < nextFull ? [['Nouvelle lune', nextNew], ['Pleine lune', nextFull]] : [['Pleine lune', nextFull], ['Nouvelle lune', nextNew]];
+    html += `<div class="moon">${moonSvg(p)}<div><div class="name">${moonName(p)} · ${light} %</div>
+      <div class="sub">Lever ${t(eph.moonrise_time)} · Coucher ${t(eph.moonset_time)}<br>${order.map(([n, at]) => `${n} vers ${day(at)}`).join('<br>')}</div></div></div>`;
+  }
+  return html + '</div>';
+}
+
+// Carte Windy (vent animé sur fond de températures). Position arrondie à 2 décimales (environ 1 km).
+let mapAt = null;
+function showMap(pos) {
+  if (pos?.lat == null || pos?.lon == null) return;
+  const lat = Number(pos.lat).toFixed(2), lon = Number(pos.lon).toFixed(2);
+  // Ne recharger la carte que si l'on s'est déplacé d'environ 5 km.
+  if (mapAt && Math.abs(mapAt[0] - lat) < .05 && Math.abs(mapAt[1] - lon) < .07) return;
+  mapAt = [lat, lon];
+  const src = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km%2Fh&zoom=7&overlay=wind&product=ecmwf&level=surface&lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&marker=true&message=true`;
+  const big = `https://www.windy.com/?${lat},${lon},8`;
+  $('map').innerHTML = `<h2 class="maphead"><span style="display:flex;align-items:center;gap:10px">${xline('globe')}Carte météo</span><a href="${big}">Agrandir</a></h2>
+    <div class="mapbox"><iframe src="${src}" loading="lazy" title="Carte météo"></iframe></div>`;
+}
+
+// Couleur du ciel : nuit, pluie ou nuages, lever et coucher, beau temps.
+function skyBackground(cur, today, now) {
+  const d = (cur.weather?.desc || '').toLowerCase();
+  const rise = today.sun?.rise, set = today.sun?.set;
+  const night = rise && set ? (now < rise || now > set) : /n$/.test(cur.weather?.icon || '');
+  const wet = /pluie|averse|bruine|orage|neige|grésil|grêle|couvert|brouillard|brume|très nuageux/.test(d);
+  const golden = rise && set && (Math.abs(now - set) < 3600 || Math.abs(now - rise) < 2700);
+  if (night && wet) return 'linear-gradient(#0b1120, #1a2436 55%, #2a3447)';
+  if (night) return 'linear-gradient(#070b1f, #18204a 55%, #2a3168)';
+  if (wet) return 'linear-gradient(#4a5a72, #2f3d55 55%, #1d2638)';
+  if (golden) return 'linear-gradient(#2b2f6b, #a8506a 55%, #f0a060)';
+  return 'linear-gradient(#1f6fc9, #4b9be6 55%, #8dc6f3)';
+}
+
+function extraHtml(data, cur, today, now, tz, hm) {
+  return currentBox(cur, today) + airBox(data.air, tz) + skyBox(data.ephemeris, today, now, tz, hm);
+}
+
+const RAIN_COLORS = {0: 'rgba(255,255,255,.12)', 1: 'rgba(255,255,255,.12)', 2: '#a5d6ff', 3: '#4ea0f0', 4: '#1c5fd0'};
+
+function render(data, status = {}) {
+  let top = '';
+  const steps = {
+    'position': 'Touche ici pour autoriser la position.',
+    'notifications': 'Touche ici pour autoriser les notifications.',
+    'arriere-plan': 'Pour te suivre en arrière-plan : touche ici, puis choisis « Toujours autoriser ».',
+    'batterie': 'Touche ici et autorise l’appli à ignorer l’économie de batterie.'
+  };
+  if (status.setup) top += `<a class="banner" href="app://setup">${steps[status.setup]}</a>`;
+  if (status.error) top += `<a class="banner" href="app://refresh">${esc(status.error)} Toucher pour réessayer.</a>`;
+  if (!data) { $('card').innerHTML = top + '<footer>En attente des premières données…</footer>'; $('rest').innerHTML = ''; return; }
+
+  const f = data.forecast, tz = f.position.timezone || 'Europe/Paris';
+  const now = Date.now() / 1000;
+  const hm = t => t ? new Date(t * 1000).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: tz}) : '–';
+  const nearest = list => list.reduce((a, b) => Math.abs(b.dt - now) < Math.abs(a.dt - now) ? b : a);
+  const cur = nearest(f.forecast);
+  const dayKey = t => new Date(t * 1000).toLocaleDateString('fr-CA', {timeZone: tz});
+  // Les jours sont datés à minuit UTC.
+  const utcDay = t => new Date(t * 1000).toISOString().slice(0, 10);
+  const days = f.daily_forecast.filter(d => utcDay(d.dt) >= dayKey(now) && d.T && d.T.min !== null && d.T.max !== null);
+  const today = days[0] || {};
+
+  const probs = f.probability_forecast || [];
+  const prob = (kind) => {
+    const p = probs.filter(p => p.dt >= now - 3600 && (kind === 'freezing' ? p.freezing !== null : p[kind] && p[kind]['3h'] !== null))[0];
+    return p ? (kind === 'freezing' ? p.freezing : p[kind]['3h']) : null;
+  };
+  const kmh = v => (v === null || v === undefined) ? null : Math.round(v * 36) / 10;
+
+  const left = [['cloudsun', num(cur.clouds, ' %')], ['rainchance', num(prob('rain'), ' %')], ['flake', num(prob('freezing'), ' %')], ['snowcloud', num(prob('snow'), ' %')], ['sunrise', hm(today.sun?.rise)]];
+  const right = [['wind', esc(cur.wind?.icon === 'Variable' ? 'Var.' : cur.wind?.icon) + ' ' + num(kmh(cur.wind?.speed), ' km/h')], ['humidity', num(cur.humidity, ' %')], ['gauge', num(cur.sea_level, ' hPa')], ['uv', num(today.uv, ' UV index')], ['sunset', hm(today.sun?.set)]];
+
+  document.body.style.background = skyBackground(cur, today, now);
+  let html = '<div class="screen">' + top + `<header><svg viewBox="0 0 50 50" width="78" height="78">${weatherSvg(cur.weather).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>
+    <div class="names"><div class="desc">${esc(cur.weather.desc)}</div><div class="city">${esc(f.position.name)}</div></div>
+    <div class="temp">${esc(cur.T.value)}<sup>°C</sup></div></header>
+    <div class="details"><div>${left.map(([i, v]) => `<div>${line(i)}<span>${v}</span></div>`).join('')}</div>
+    <div class="right">${right.map(([i, v]) => `<div><span>${v}</span>${line(i)}</div>`).join('')}</div></div>`;
+
+  if (data.warning) {
+    const colors = {};
+    data.warning.phenomenons_max_colors.forEach(p => colors[p.phenomenon_id] = p.phenomenon_max_color_id);
+    // Les six premières cases sont toujours là ; les autres seulement en cas de vigilance.
+    html += '<div class="vig">' + VIG.filter(([id], i) => i < 6 || colors[id] > 1).map(([id, icon, name]) => {
+      const c = VIG_COLORS[colors[id]];
+      return `<span title="${name}"${c ? ` style="background:${c[0]};color:${c[1]}"` : ''}>${line(icon)}</span>`;
+    }).join('') + '</div>';
+  } else html += '<div class="vig">Vigilance indisponible</div>';
+
+  html += airHtml(data.air);
+
+  const slots = data.rain?.forecast || [];
+  // La prévision de pluie n'est affichée que tant qu'elle est récente.
+  if (slots.length && now - data.fetchedAt < 1800) {
+    const widths = slots.map((s, i) => i + 1 < slots.length ? (slots[i + 1].dt - s.dt) / 60 : 10);
+    const total = widths.reduce((a, b) => a + b, 0);
+    const start = slots.findIndex(s => s.rain >= 2);
+    const first = slots[start];
+    let peak = 0;
+    for (let i = start; i >= 0 && i < slots.length && slots[i].rain >= 2; i++) peak = Math.max(peak, slots[i].rain);
+    const kind = 'Pluie' + ({2: ' faible', 3: ' modérée', 4: ' forte'}[peak] || '');
+    const text = !first ? (slots.every(s => s.rain === 0) ? 'Pluie indisponible.' : 'Pas de pluie dans l\'heure.')
+      : first.dt <= now ? `${kind} en cours.` : `${kind} à ${hm(first.dt)}.`;
+    html += `<div class="rainhead"><span>${hm(slots[0].dt)}</span><span>${text}</span><span>${hm(slots[0].dt + total * 60)}</span></div>
+      <div class="bar">${slots.map((s, i) => `<i style="width:${widths[i] / total * 100}%;background:${RAIN_COLORS[s.rain] || RAIN_COLORS[0]}"></i>`).join('')}</div>
+      <div class="ticks">${[10,20,30,40,50].map(m => `<b style="left:${m / total * 100}%">${m}</b>`).join('')}</div>`;
+  } else html += '<div class="rainhead" style="justify-content:center">Pluie dans l\'heure indisponible ici pour le moment.</div>';
+
+  html += '<div class="strip">' + f.forecast.filter(h => h.dt > now).slice(0, 36).map(h => {
+    const mm = h.rain?.['1h'] ?? h.rain?.['3h'] ?? h.rain?.['6h'];
+    const dir = h.wind?.direction;
+    return `<div class="col"><div>${hm(h.dt)}</div><div class="ico">${weatherSvg(h.weather)}</div>
+      <div class="big">${num(h.T?.value, '°C')}</div><div>${num(mm, ' mm')}</div><div>${num(h.humidity, ' %')}</div>
+      <div>${num(h.wind ? Math.round(h.wind.speed * 3.6) : null, ' km/h')}</div>
+      <div class="arrow">${dir >= 0 ? `<svg width="22" height="22" viewBox="0 0 24 24" style="transform:rotate(${Number(dir)}deg)"><path d="M12 2 19 21l-7-4-7 4Z" fill="none" stroke="#1d84a8" stroke-width="2" stroke-linejoin="round"/></svg>` : ''}</div></div>`;
+  }).join('') + '</div>';
+
+  html += '<div class="strip">' + days.map(d => {
+    const date = new Date(d.dt * 1000);
+    const label = date.toLocaleDateString('fr-FR', {weekday: 'short', timeZone: 'UTC'}).toUpperCase() + ' ' + date.getUTCDate();
+    return `<div class="col"><div>${label}</div><div class="ico">${weatherSvg({...d.weather12H, icon: (d.weather12H?.icon || '').replace(/n$/, 'j')})}</div>
+      <div class="big">${num(d.T.max, '°C')}</div><div>${num(d.T.min, '°C')}</div>
+      <div>${num(d.precipitation?.['24h'], ' mm')}</div><div>${num(d.humidity?.max, ' %')}</div></div>`;
+  }).join('') + '</div>';
+
+  html += '</div>';
+  showMap(f.position);
+  let rest = extraHtml(data, cur, today, now, tz, hm);
+
+  rest += `<footer><a href="app://soir">Alerte neige et gel la veille : ${esc(status.soir)} · Régler</a><br><a href="app://ville">Ville de l'alerte : ${esc(status.ville || 'là où je suis')} · Changer</a><br>Météo-France · Air : Open-Meteo/CAMS · Carte : Windy · ${hm(data.fetchedAt)} · <a href="app://refresh">Actualiser</a></footer>`;
+
+  // Garder le défilement des deux bandes lors d'une actualisation.
+  const scroll = [...document.querySelectorAll('.strip')].map(s => s.scrollLeft);
+  $('card').innerHTML = html;
+  $('rest').innerHTML = rest;
+  document.querySelectorAll('.strip').forEach((s, i) => s.scrollLeft = scroll[i] || 0);
+}
+</script>
+</body>
+</html>
