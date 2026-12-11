@@ -1,5 +1,7 @@
 package fr.perso.meteo;
 
+import android.location.LocationManager;
+import android.app.NotificationChannel;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -41,6 +43,7 @@ public class MainActivity extends Activity {
     private static final int DIALOG = android.R.style.Theme_DeviceDefault_Dialog_Alert;
     private WebView web;
     private boolean pageReady;
+    private String fixing; // etape en cours de reglage, null sinon
 
     private final BroadcastReceiver updates = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -81,7 +84,10 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if (url.equals("app://refresh")) WeatherService.start(MainActivity.this);
-                if (url.equals("app://setup")) setup();
+                if (url.equals("app://setup")) {
+                    fixing = missingStep();
+                    setup();
+                }
                 if (url.equals("app://soir")) chooseEveningTime();
                 if (url.equals("app://ville")) chooseEveningCity();
                 return true;
@@ -99,7 +105,38 @@ public class MainActivity extends Activity {
         setContentView(root);
         hideSystemBars();
         web.loadUrl("file:///android_asset/index.html");
-        if (saved == null && !WeatherService.hasLocationPermission(this)) setup();
+        if (saved == null) checkPermissionsAtLaunch();
+    }
+
+    /** Ce que chaque etape manquante veut dire, en clair. */
+    private static String stepName(String step) {
+        switch (step) {
+            case "position": return "la position";
+            case "precise": return "la position précise";
+            case "notifications": return "les notifications";
+            case "canaux": return "certaines alertes (coupées dans les réglages)";
+            case "arriere-plan": return "la position « Toujours autoriser »";
+            case "batterie": return "l'exception à l'économie de batterie";
+            case "localisation": return "la localisation du téléphone (coupée)";
+            default: return step;
+        }
+    }
+
+    /** A chaque lancement : s'il manque quelque chose, le dire et proposer de tout regler d'un coup. */
+    private void checkPermissionsAtLaunch() {
+        List<String> missing = missingSteps();
+        if (missing.isEmpty()) return;
+        StringBuilder list = new StringBuilder("Pour bien marcher, Ma Météo a besoin de :\n");
+        for (String step : missing) list.append("\n• ").append(stepName(step));
+        new AlertDialog.Builder(this, DIALOG)
+                .setTitle("Autorisations manquantes")
+                .setMessage(list)
+                .setPositiveButton("Régler", (d, which) -> {
+                    fixing = missingStep();
+                    setup();
+                })
+                .setNegativeButton("Plus tard", null)
+                .show();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -124,6 +161,25 @@ public class MainActivity extends Activity {
         else registerReceiver(updates, filter);
         WeatherService.start(this);
         render();
+        continueFixing();
+    }
+
+    /**
+     * Au retour d'une demande ou des reglages : passer a l'etape suivante. On s'arrete si la meme
+     * etape manque encore (refusee), pour ne pas renvoyer sans fin dans les reglages.
+     */
+    private void continueFixing() {
+        if (fixing == null) return;
+        String now = missingStep();
+        if (now == null) {
+            fixing = null;
+            Toast.makeText(this, "Tout est autorisé 👍", Toast.LENGTH_SHORT).show();
+        } else if (!now.equals(fixing)) {
+            fixing = now;
+            setup();
+        } else {
+            fixing = null;
+        }
     }
 
     @Override protected void onPause() {
@@ -139,12 +195,32 @@ public class MainActivity extends Activity {
 
     /** Premiere autorisation manquante, ou null si tout est pret. */
     private String missingStep() {
-        if (!WeatherService.hasLocationPermission(this)) return "position";
+        List<String> missing = missingSteps();
+        return missing.isEmpty() ? null : missing.get(0);
+    }
+
+    /** Toutes les autorisations et reglages manquants, dans l'ordre ou on les demande. */
+    private List<String> missingSteps() {
+        List<String> missing = new ArrayList<>();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (!WeatherService.hasLocationPermission(this)) missing.add("position");
+        else if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) missing.add("precise");
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) return "notifications";
-        if (!hasBackgroundLocation(this)) return "arriere-plan";
-        if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return "batterie";
-        return null;
+                != PackageManager.PERMISSION_GRANTED) missing.add("notifications");
+        else if (!nm.areNotificationsEnabled()) missing.add("notifications");
+        else {
+            for (NotificationChannel channel : nm.getNotificationChannels()) {
+                if (channel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    missing.add("canaux");
+                    break;
+                }
+            }
+        }
+        if (!hasBackgroundLocation(this)) missing.add("arriere-plan");
+        if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) missing.add("batterie");
+        if (!getSystemService(LocationManager.class).isLocationEnabled()) missing.add("localisation");
+        return missing;
     }
 
     @SuppressLint("BatteryLife")
@@ -164,13 +240,33 @@ public class MainActivity extends Activity {
                     wanted.add(Manifest.permission.ACCESS_FINE_LOCATION);
                 }
                 if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS);
+                // Notifications coupees dans les reglages (pas une simple autorisation) : y aller directement.
+                if (step.equals("notifications") && (Build.VERSION.SDK_INT < 33 || checkSelfPermission(
+                        Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)) {
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                    break;
+                }
                 // Apres un refus, Android n'affiche plus la demande : passer par les reglages.
                 if (askedBefore && !shouldShowRequestPermissionRationale(wanted.get(0))) startActivity(appSettings);
                 else requestPermissions(wanted.toArray(new String[0]), 1);
                 break;
             }
+            case "precise":
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 3);
+                break;
+            case "canaux":
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                break;
+            case "localisation":
+                startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+                break;
             case "arriere-plan":
-                requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 2);
+                // Apres deux refus, Android n'affiche plus la demande : passer par les reglages.
+                if (askedBefore && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+                    startActivity(appSettings);
+                } else requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 2);
                 break;
             default:
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,

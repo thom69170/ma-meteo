@@ -81,3 +81,8 @@
 ## 1.19 (demandé)
 - Publiée sur GitHub (dépôt public). Une fois par jour, l'appli regarde la dernière version publiée
   et affiche « Mise à jour disponible » ; la notification ouvre le téléchargement de l'APK.
+
+## 1.20 (demandé)
+- À chaque lancement, l'appli vérifie tout ce dont elle a besoin (position, position précise, notifications,
+  alertes coupées, « Toujours autoriser », batterie, localisation du téléphone) et propose de tout régler à la suite.
+- Un son propre à chaque alerte : vigilance (alarme), air et pollens (carillon), neige et gel (clochettes).

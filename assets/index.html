@@ -335,7 +335,10 @@ function render(data, status = {}) {
     'position': 'Touche ici pour autoriser la position.',
     'notifications': 'Touche ici pour autoriser les notifications.',
     'arriere-plan': 'Pour te suivre en arrière-plan : touche ici, puis choisis « Toujours autoriser ».',
-    'batterie': 'Touche ici et autorise l’appli à ignorer l’économie de batterie.'
+    'batterie': 'Touche ici et autorise l’appli à ignorer l’économie de batterie.',
+    'precise': 'Touche ici pour autoriser la position précise.',
+    'canaux': 'Des alertes sont coupées : touche ici pour les réactiver.',
+    'localisation': 'La localisation du téléphone est coupée : touche ici pour l’activer.'
   };
   if (status.setup) top += `<a class="banner" href="app://setup">${steps[status.setup]}</a>`;
   if (status.error) top += `<a class="banner" href="app://refresh">${esc(status.error)} Toucher pour réessayer.</a>`;

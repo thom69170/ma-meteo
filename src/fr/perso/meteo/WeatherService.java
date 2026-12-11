@@ -45,10 +45,12 @@ public class WeatherService extends Service {
     private static final float MOVE_METERS = 2000;
     private static final int ONGOING_ID = 1;
     private static final String CHANNEL_ONGOING = "suivi";
-    private static final String CHANNEL_ALERT = "alertes";
+    // Le son d'un canal ne change plus apres sa creation : nouveaux identifiants pour les nouveaux sons.
+    private static final String CHANNEL_VIGILANCE = "vigilance_son";
+    private static final String CHANNEL_AIR = "air_pollens_son";
     private static final String CHANNEL_RAIN = "pluie_gouttes";
     private static final int RAIN_ID = 10;
-    private static final String CHANNEL_EVENING = "soir";
+    private static final String CHANNEL_EVENING = "soir_son";
     static final int EVENING_ID = 300;
     static final String EVENING_TIME = "soir_minutes"; // minutes depuis minuit, -1 : desactivee
     static final String EVENING_DONE = "soir_fait";    // jour du dernier examen
@@ -90,6 +92,17 @@ public class WeatherService extends Service {
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("meteo", MODE_PRIVATE);
+    }
+
+    /** Canal d'alerte avec son propre son (res/raw) et sa vibration. */
+    private static NotificationChannel soundChannel(Context context, String id, String name, String sound, long[] buzz) {
+        NotificationChannel channel = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        channel.setSound(Uri.parse("android.resource://" + context.getPackageName() + "/raw/" + sound),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        channel.enableVibration(true);
+        channel.setVibrationPattern(buzz);
+        return channel;
     }
 
     /** Canal a part pour la pluie : son de gouttes et vibration, reglables dans Android. */
@@ -205,11 +218,15 @@ public class WeatherService extends Service {
         nm.deleteNotificationChannel("meteo");
         nm.deleteNotificationChannel("meteo_ecran");
         nm.createNotificationChannel(ongoing);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL_ALERT, "Alertes vigilance, air et pollens",
-                NotificationManager.IMPORTANCE_HIGH));
+        nm.deleteNotificationChannel("alertes");
+        nm.deleteNotificationChannel("soir");
+        nm.createNotificationChannel(soundChannel(this, CHANNEL_VIGILANCE, "Vigilance orange et rouge", "vigilance",
+                new long[]{0, 400, 200, 400, 200, 400}));
+        nm.createNotificationChannel(soundChannel(this, CHANNEL_AIR, "Qualité de l'air et pollens", "air",
+                new long[]{0, 200, 150, 200}));
         createRainChannel(this);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL_EVENING, "Neige et gel, la veille au soir",
-                NotificationManager.IMPORTANCE_HIGH));
+        nm.createNotificationChannel(soundChannel(this, CHANNEL_EVENING, "Neige et gel, la veille au soir", "gel",
+                new long[]{0, 150, 100, 150, 100, 300}));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -385,7 +402,7 @@ public class WeatherService extends Service {
                     String id = list.getJSONObject(i).getString("phenomenon_id");
                     int color = list.getJSONObject(i).optInt("phenomenon_max_color_id");
                     if (Rules.shouldAlertVigilance(state, dept, id, color)) {
-                        alert(100 + Integer.parseInt(id),
+                        alert(CHANNEL_VIGILANCE, 100 + Integer.parseInt(id),
                                 "Vigilance " + (color >= 4 ? "rouge" : "orange") + " : " + Cards.phenomenonName(id),
                                 city + " (département " + dept + ")");
                     }
@@ -419,13 +436,13 @@ public class WeatherService extends Service {
         int level = air.optInt("level", -1);
         if (Rules.shouldAlertDaily(state, "air", level, 3, day)) {
             String[] names = {"mauvaise", "très mauvaise", "extrêmement mauvaise"};
-            alert(200, "Qualité de l'air " + names[level - 3], city + " · indice " + air.optInt("aqi"));
+            alert(CHANNEL_AIR, 200, "Qualité de l'air " + names[level - 3], city + " · indice " + air.optInt("aqi"));
         }
         JSONArray pollens = air.getJSONArray("pollens");
         for (int i = 0; i < pollens.length(); i++) {
             JSONObject p = pollens.getJSONObject(i);
             if (Rules.shouldAlertDaily(state, p.getString("id"), p.getInt("level"), 3, day)) {
-                alert(210 + i, "Pollens : niveau élevé", p.getString("name") + " · " + city);
+                alert(CHANNEL_AIR, 210 + i, "Pollens : niveau élevé", p.getString("name") + " · " + city);
             }
         }
     }
@@ -488,9 +505,9 @@ public class WeatherService extends Service {
                 .build();
     }
 
-    private void alert(int id, String title, String text) {
+    private void alert(String channel, int id, String title, String text) {
         getSystemService(NotificationManager.class).notify(id,
-                new Notification.Builder(this, CHANNEL_ALERT).setSmallIcon(R.drawable.ic_stat)
+                new Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_stat)
                         .setContentTitle(title).setContentText(text).setContentIntent(openApp())
                         .setAutoCancel(true).build());
     }
