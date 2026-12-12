@@ -56,6 +56,38 @@ public final class Rules {
         return rainKind(level) + " dans " + (minutes == 1 ? "une minute" : minutes + " minutes") + ".";
     }
 
+    public static boolean isSunny(String description) {
+        String d = description.toLowerCase(java.util.Locale.FRANCE);
+        return d.contains("ensoleillé") || d.contains("ciel clair") || d.contains("ciel dégagé")
+                || d.contains("peu nuageux");
+    }
+
+    /**
+     * Jour (1 a 5) du plus grand ecart de maximale avec aujourd'hui (indice 0), s'il atteint 4 degres
+     * dans un sens ou dans l'autre ; 0 sinon. NaN : jour inconnu.
+     */
+    public static int temperatureTrendDay(double[] max) {
+        if (max.length == 0 || Double.isNaN(max[0])) return 0;
+        int best = 0;
+        double gap = 0;
+        for (int i = 1; i < Math.min(max.length, 6); i++) {
+            double g = Math.abs(max[i] - max[0]);
+            if (!Double.isNaN(g) && g >= 4 && g > gap) {
+                gap = g;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** Premier jour de soleil apres au moins deux jours sans (aujourd'hui compris), 2 a 5 ; 0 sinon. */
+    public static int sunReturnDay(String[] descriptions) {
+        for (int i = 0; i < Math.min(descriptions.length, 6); i++) {
+            if (isSunny(descriptions[i])) return i >= 2 ? i : 0;
+        }
+        return 0;
+    }
+
     /** "v1.19" plus recent que "1.18" ? Compare les nombres un par un. */
     public static boolean isNewerVersion(String remote, String local) {
         String[] r = remote.replaceFirst("^[vV]", "").split("\\."), l = local.replaceFirst("^[vV]", "").split("\\.");

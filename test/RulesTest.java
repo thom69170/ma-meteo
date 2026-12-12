@@ -39,6 +39,14 @@ public class RulesTest {
         check("maj identique", false, Rules.isNewerVersion("v1.18", "1.18"));
         check("maj plus ancienne", false, Rules.isNewerVersion("v1.17", "1.18"));
         check("maj illisible", false, Rules.isNewerVersion("test", "1.18"));
+        check("hausse : jour du plus chaud", 3, Rules.temperatureTrendDay(new double[]{8, 9, 11, 14, 12, 10}));
+        check("baisse : jour du plus froid", 2, Rules.temperatureTrendDay(new double[]{12, 10, 5, 6}));
+        check("temperatures stables", 0, Rules.temperatureTrendDay(new double[]{8, 9, 11, 6}));
+        check("au-dela de 5 jours ignore", 0, Rules.temperatureTrendDay(new double[]{8, 8, 8, 8, 8, 8, 20}));
+        check("soleil apres deux jours gris", 2, Rules.sunReturnDay(new String[]{"Pluie", "Couvert", "Ensoleillé"}));
+        check("soleil demain seulement", 0, Rules.sunReturnDay(new String[]{"Pluie", "Ciel clair"}));
+        check("deja du soleil", 0, Rules.sunReturnDay(new String[]{"Peu nuageux", "Pluie", "Ensoleillé"}));
+        check("eclaircies : pas encore le soleil", false, Rules.isSunny("Éclaircies"));
         check("widget : toute la fenetre", 65, Rules.minutesUntilRain(now, new long[]{now + 3900}, new int[]{4}, Long.MAX_VALUE));
 
         // Une alerte par episode, au plus une par heure.

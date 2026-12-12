@@ -52,6 +52,9 @@ public class WeatherService extends Service {
     private static final int RAIN_ID = 10;
     private static final String CHANNEL_EVENING = "soir_son";
     static final int EVENING_ID = 300;
+    private static final String CHANNEL_TREND = "tendances";
+    private static final int TREND_ID = 310;
+    private static final int TREND_HOUR = 18;
     static final String EVENING_TIME = "soir_minutes"; // minutes depuis minuit, -1 : desactivee
     static final String EVENING_DONE = "soir_fait";    // jour du dernier examen
     static final String EVENING_CITY = "soir_ville";   // {name, lat, lon} ; absente : la ou je suis
@@ -220,6 +223,8 @@ public class WeatherService extends Service {
         nm.createNotificationChannel(ongoing);
         nm.deleteNotificationChannel("alertes");
         nm.deleteNotificationChannel("soir");
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL_TREND, "Tendances des prochains jours",
+                NotificationManager.IMPORTANCE_DEFAULT));
         nm.createNotificationChannel(soundChannel(this, CHANNEL_VIGILANCE, "Vigilance orange et rouge", "vigilance",
                 new long[]{0, 400, 200, 400, 200, 400}));
         nm.createNotificationChannel(soundChannel(this, CHANNEL_AIR, "Qualité de l'air et pollens", "air",
@@ -412,6 +417,7 @@ public class WeatherService extends Service {
             if (air != null) alertAir(air, state, city);
             saveState(state);
             // Les previsions de la ville choisie ne servent qu'ici : ne pas les garder.
+            alertTrend(forecast, city);
             JSONObject evening = (JSONObject) data.remove("soir");
             JSONObject chosen = eveningCity(this);
             if (chosen == null) {
@@ -445,6 +451,66 @@ public class WeatherService extends Service {
                 alert(CHANNEL_AIR, 210 + i, "Pollens : niveau élevé", p.getString("name") + " · " + city);
             }
         }
+    }
+
+    /** Tendance des 5 prochains jours : un examen par soir, a partir de 18 h. */
+    private void alertTrend(JSONObject forecast, String city) throws org.json.JSONException {
+        int hour = java.time.LocalTime.now().getHour();
+        long today = java.time.LocalDate.now().toEpochDay();
+        if (hour < TREND_HOUR || hour >= 23 || prefs(this).getLong("tendance_faite", -1) == today) return;
+        JSONArray daily = forecast.optJSONArray("daily_forecast");
+        if (daily == null) return;
+        double[] max = new double[6];
+        String[] desc = new String[6];
+        java.util.Arrays.fill(max, Double.NaN);
+        java.util.Arrays.fill(desc, "");
+        for (int i = 0; i < daily.length(); i++) {
+            JSONObject d = daily.getJSONObject(i);
+            // Les jours sont dates en temps universel.
+            long offset = Math.floorDiv(d.getLong("dt"), 86400L) - today;
+            if (offset < 0 || offset > 5) continue;
+            JSONObject t = d.optJSONObject("T");
+            if (t != null) max[(int) offset] = t.optDouble("max", Double.NaN);
+            JSONObject weather = d.optJSONObject("weather12H");
+            if (weather != null && !weather.isNull("desc")) desc[(int) offset] = weather.optString("desc");
+        }
+        if (Double.isNaN(max[0]) && desc[0].isEmpty()) return; // previsions pas a jour : reessayer
+
+        SharedPreferences.Editor done = prefs(this).edit().putLong("tendance_faite", today);
+        java.util.List<String[]> news = new java.util.ArrayList<>();
+        int t = Rules.temperatureTrendDay(max);
+        if (t > 0) {
+            boolean up = max[t] > max[0];
+            String key = up ? "tendance_hausse" : "tendance_baisse";
+            // Pas la meme nouvelle tous les soirs.
+            if (today - prefs(this).getLong(key, -10) >= 3) {
+                done.putLong(key, today);
+                news.add(new String[]{(up ? "Hausse" : "Baisse") + " des températures dans les 5 prochains jours",
+                        "Jusqu'à " + Cards.degrees(max[t]) + " " + dayName(t) + " (" + Cards.degrees(max[0])
+                                + " aujourd'hui)"});
+            }
+        }
+        int s = Rules.sunReturnDay(desc);
+        if (s > 0 && prefs(this).getLong("tendance_soleil", -1) != today + s) {
+            done.putLong("tendance_soleil", today + s);
+            news.add(new String[]{"Retour du beau temps ☀️", "Le soleil revient " + dayName(s)});
+        }
+        if (!news.isEmpty()) {
+            String title = news.get(0)[0];
+            String text = news.get(0)[1] + (news.size() > 1 ? ". " + news.get(1)[1] : "") + " · " + city;
+            getSystemService(NotificationManager.class).notify(TREND_ID,
+                    new Notification.Builder(this, CHANNEL_TREND).setSmallIcon(R.drawable.ic_stat)
+                            .setContentTitle(title).setContentText(text)
+                            .setStyle(new Notification.BigTextStyle().bigText(text))
+                            .setContentIntent(openApp()).setAutoCancel(true).build());
+        }
+        done.apply();
+    }
+
+    private static String dayName(int offset) {
+        if (offset == 1) return "demain";
+        return java.time.LocalDate.now().plusDays(offset).getDayOfWeek()
+                .getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRANCE);
     }
 
     /** Une seule decision par soir, prise avec la premiere actualisation reussie apres l'heure choisie. */

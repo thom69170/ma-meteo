@@ -86,3 +86,8 @@
 - À chaque lancement, l'appli vérifie tout ce dont elle a besoin (position, position précise, notifications,
   alertes coupées, « Toujours autoriser », batterie, localisation du téléphone) et propose de tout régler à la suite.
 - Un son propre à chaque alerte : vigilance (alarme), air et pollens (carillon), neige et gel (clochettes).
+
+## 1.21 (demandé)
+- Notification de tendance, au plus une par jour, à partir de 18 h : hausse ou baisse d'au moins 4° de la
+  maximale dans les 5 jours, et retour du soleil après au moins deux jours sans.
+  La même tendance n'est pas répétée avant 3 jours ; le même retour du soleil une seule fois.
