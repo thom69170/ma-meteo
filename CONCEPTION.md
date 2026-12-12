@@ -91,3 +91,9 @@
 - Notification de tendance, au plus une par jour, à partir de 18 h : hausse ou baisse d'au moins 4° de la
   maximale dans les 5 jours, et retour du soleil après au moins deux jours sans.
   La même tendance n'est pas répétée avant 3 jours ; le même retour du soleil une seule fois.
+
+## 1.22 (demandé : économiser la batterie)
+- Plus d'écoute GPS en continu (réseau et positions passives, toutes les 10 min) ; position de moins de 5 min réutilisée.
+- Téléchargements gardés en mémoire : pluie 4 min, prévisions et vigilance 25 min, air 55 min, éphéméride 6 h.
+- Si aucune position de moins de 30 min n'arrive par le réseau, un seul relevé GPS.
+- Le réveil reste toutes les 10 min pour ne pas retarder l'alerte pluie.

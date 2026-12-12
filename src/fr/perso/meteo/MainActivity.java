@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        web.resumeTimers();
         IntentFilter filter = new IntentFilter(WeatherService.ACTION_UPDATED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(updates, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(updates, filter);
@@ -185,6 +186,7 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         unregisterReceiver(updates);
         web.onPause(); // arrete les animations hors ecran
+        web.pauseTimers();
         super.onPause();
     }
 

@@ -21,7 +21,8 @@ final class MeteoApi {
     /** Les previsions sont obligatoires ; pluie et vigilance restent absentes en cas d'echec. */
     static JSONObject fetch(double lat, double lon) throws IOException, JSONException {
         String where = String.format(Locale.US, "lat=%.3f&lon=%.3f&lang=fr", lat, lon);
-        JSONObject forecast = meteoFrance("forecast?" + where);
+        String near = String.format(Locale.US, "%.2f,%.2f", lat, lon); // environ 1 km
+        JSONObject forecast = cached("previsions " + near, 25, BASE + "forecast?" + where + "&token=" + TOKEN);
         if (forecast.getJSONArray("forecast").length() == 0) throw new IOException("previsions vides");
         JSONObject out = new JSONObject();
         out.put("fetchedAt", System.currentTimeMillis() / 1000);
@@ -29,19 +30,21 @@ final class MeteoApi {
         JSONObject position = forecast.getJSONObject("position");
         if (position.optInt("rain_product_available") == 1) {
             try {
-                out.put("rain", meteoFrance("rain?" + where));
+                out.put("rain", cached("pluie " + near, 4, BASE + "rain?" + where + "&token=" + TOKEN));
             } catch (IOException | JSONException ignored) {
             }
         }
         String dept = position.optString("dept");
         if (dept.matches("\\d\\d|2[AB]")) {
             try {
-                out.put("warning", meteoFrance("v3/warning/currentphenomenons?depth=1&domain=" + dept));
+                out.put("warning", cached("vigilance " + dept, 25,
+                        BASE + "v3/warning/currentphenomenons?depth=1&domain=" + dept + "&token=" + TOKEN));
             } catch (IOException | JSONException ignored) {
             }
         }
         try {
-            out.put("ephemeris", meteoFrance("ephemeris?" + where).getJSONObject("properties")
+            out.put("ephemeris", cached("ephemeride " + near + java.time.LocalDate.now(), 360,
+                    BASE + "ephemeris?" + where + "&token=" + TOKEN).getJSONObject("properties")
                     .getJSONObject("ephemeris"));
         } catch (IOException | JSONException ignored) {
         }
@@ -72,7 +75,7 @@ final class MeteoApi {
     private static JSONObject air(double lat, double lon) throws IOException, JSONException {
         StringBuilder fields = new StringBuilder("european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone");
         for (String[] p : POLLENS) fields.append(',').append(p[0]).append("_pollen");
-        JSONObject answer = get(String.format(Locale.US,
+        JSONObject answer = cached(String.format(Locale.US, "air %.2f,%.2f", lat, lon), 55, String.format(Locale.US,
                 "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.2f&longitude=%.2f&current=%s"
                         + "&hourly=european_aqi&forecast_hours=24&timeformat=unixtime", lat, lon, fields));
         JSONObject current = answer.getJSONObject("current");
@@ -104,6 +107,21 @@ final class MeteoApi {
         }
         air.put("pollens", pollens);
         return air;
+    }
+
+    private static final java.util.Map<String, Object[]> CACHE = new java.util.HashMap<>(); // {heure, texte}
+
+    /** Reutilise la reponse precedente si elle a moins de "minutes" minutes (la radio coute cher). */
+    private static synchronized JSONObject cached(String key, int minutes, String url)
+            throws IOException, JSONException {
+        long now = android.os.SystemClock.elapsedRealtime();
+        Object[] old = CACHE.get(key);
+        if (old != null && now - (Long) old[0] < minutes * 60_000L) return new JSONObject((String) old[1]);
+        String text = download(url);
+        JSONObject answer = new JSONObject(text);
+        if (CACHE.size() > 40) CACHE.clear();
+        CACHE.put(key, new Object[]{now, text});
+        return answer;
     }
 
     private static JSONObject meteoFrance(String pathAndQuery) throws IOException, JSONException {

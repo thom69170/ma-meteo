@@ -261,12 +261,14 @@ public class WeatherService extends Service {
 
     private void listen() {
         if (listening || !hasLocationPermission(this)) return;
+        // Le GPS est ce qui coute le plus : il n'est ecoute que s'il n'y a pas de position par le reseau.
+        boolean network = locations.getProviders(false).contains(LocationManager.NETWORK_PROVIDER);
         for (String provider : locations.getProviders(false)) {
             if (provider.equals(LocationManager.PASSIVE_PROVIDER)
                     || provider.equals(LocationManager.NETWORK_PROVIDER)
-                    || provider.equals(LocationManager.GPS_PROVIDER)) {
+                    || (!network && provider.equals(LocationManager.GPS_PROVIDER))) {
                 try {
-                    locations.requestLocationUpdates(provider, 5 * 60 * 1000, 500, listener, Looper.getMainLooper());
+                    locations.requestLocationUpdates(provider, 10 * 60 * 1000, 500, listener, Looper.getMainLooper());
                     listening = true;
                 } catch (SecurityException | IllegalArgumentException e) {
                     Log.w(TAG, "position " + provider, e);
@@ -305,6 +307,11 @@ public class WeatherService extends Service {
             } catch (SecurityException ignored) {
             }
         }
+        if (lastFix != null && lastFix.getAccuracy() <= 1000
+                && SystemClock.elapsedRealtimeNanos() - lastFix.getElapsedRealtimeNanos() < 5L * 60 * 1_000_000_000L) {
+            fetch();
+            return;
+        }
         String provider = null;
         if (Build.VERSION.SDK_INT >= 31 && locations.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
             provider = LocationManager.FUSED_PROVIDER;
@@ -317,10 +324,21 @@ public class WeatherService extends Service {
             fetch();
             return;
         }
-        PowerManager.WakeLock lock = wakeLock();
+        locateThenFetch(provider, wakeLock());
+    }
+
+    /** Un relevé ; si rien de recent n'arrive par le reseau, un seul essai au GPS. */
+    private void locateThenFetch(String provider, PowerManager.WakeLock lock) {
         try {
             locations.getCurrentLocation(provider, null, getMainExecutor(), location -> {
                 accept(location);
+                boolean stale = lastFix == null
+                        || SystemClock.elapsedRealtimeNanos() - lastFix.getElapsedRealtimeNanos() > 30L * 60 * 1_000_000_000L;
+                if (stale && !provider.equals(LocationManager.GPS_PROVIDER)
+                        && locations.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                    locateThenFetch(LocationManager.GPS_PROVIDER, lock);
+                    return;
+                }
                 fetch();
                 if (lock.isHeld()) lock.release();
             });

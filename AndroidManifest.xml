@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="fr.perso.meteo" android:versionCode="22" android:versionName="1.21">
+    package="fr.perso.meteo" android:versionCode="23" android:versionName="1.22">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <queries>
